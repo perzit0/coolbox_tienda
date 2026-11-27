@@ -59,7 +59,10 @@ export async function abrirArchivo(path) {
       const data = await res.json().catch(() => ({}))
       throw new ApiError(data.error || 'error', res.status, data.detail || 'El comprobante aún no está disponible.')
     }
-    const url = URL.createObjectURL(await res.blob())
+    // Solo el PDF se abre tal cual; cualquier otro tipo, como texto plano (el blob hereda el origen de la tienda).
+    const datos = await res.blob()
+    const seguro = datos.type === 'application/pdf' ? datos : new Blob([datos], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(seguro)
     if (ventana) ventana.location.href = url
     else window.location.href = url
     setTimeout(() => URL.revokeObjectURL(url), 60000)
