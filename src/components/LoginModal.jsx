@@ -43,7 +43,8 @@ export default function LoginModal() {
   const { loginAbierto, setLoginAbierto, ingresar, config, email: emailGuardado } = useTienda()
   const [modo, setModo] = useState('ingresar') // ingresar | registro | codigo
   const paraComprar = loginAbierto === 'registro'
-  const [f, setF] = useState({ email: '', password: '', codigo: '', acepta_terminos: false, acepta_promociones: false })
+  const [f, setF] = useState({ email: '', password: '', codigo: '', nro_documento: '', nombres: '', apellidos: '', acepta_terminos: false, acepta_promociones: false })
+  const [dniEstado, setDniEstado] = useState('')
   const [enviado, setEnviado] = useState(false)
   const [error, setError] = useState('')
   const [cargando, setCargando] = useState(false)
@@ -54,6 +55,22 @@ export default function LoginModal() {
       setModo(loginAbierto === 'registro' ? 'registro' : 'ingresar')
     }
   }, [loginAbierto, emailGuardado])
+
+  useEffect(() => {
+    if (modo !== 'registro' || !config.consulta_dni || f.nro_documento.length !== 8) { setDniEstado(''); return undefined }
+    let vivo = true
+    setDniEstado('buscando')
+    const t = setTimeout(() => {
+      api('/clientes/consulta-dni', { method: 'POST', body: { dni: f.nro_documento } })
+        .then((r) => {
+          if (!vivo) return
+          if (r.nombres) setF((x) => ({ ...x, nombres: r.nombres, apellidos: r.apellidos || '' }))
+          setDniEstado(r.nombres ? 'ok' : '')
+        })
+        .catch(() => { if (vivo) setDniEstado('') })
+    }, 300)
+    return () => { vivo = false; clearTimeout(t) }
+  }, [f.nro_documento, modo, config.consulta_dni])
 
   if (!loginAbierto) return null
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
@@ -75,8 +92,7 @@ export default function LoginModal() {
 
   return (
     <Modal titulo={modo === 'registro' ? 'Crea tu cuenta' : 'Inicia sesión'} onClose={() => setLoginAbierto(false)}>
-      {paraComprar && <div className="alerta">Para comprar necesitas una cuenta: así tu pedido, tu boleta y el seguimiento quedan guardados. Si ya tienes una, ingresa.</div>}
-      <p className="muted">Usa tu correo de Gmail, Outlook, Hotmail, Yahoo o cualquier otro.</p>
+      {paraComprar && <div className="alerta">Para comprar necesitas una cuenta.</div>}
       {config.google_client_id && modo !== 'registro' && (
         <>
           <BotonGoogle clientId={config.google_client_id} onCredencial={google} />
@@ -104,6 +120,22 @@ export default function LoginModal() {
         )}
         {modo === 'registro' && (
           <>
+            <label className="campo">
+              <span>DNI (opcional)</span>
+              <input inputMode="numeric" maxLength={8} value={f.nro_documento} autoComplete="off"
+                placeholder={dniEstado === 'buscando' ? 'Consultando…' : ''}
+                onChange={(e) => setF({ ...f, nro_documento: e.target.value.replace(/\D/g, ''), ...(dniEstado === 'ok' ? { nombres: '', apellidos: '' } : {}) })} />
+            </label>
+            <div className="fila-2">
+              <label className="campo">
+                <span>Nombres</span>
+                <input value={f.nombres} maxLength={120} readOnly={dniEstado === 'ok'} onChange={set('nombres')} autoComplete="given-name" />
+              </label>
+              <label className="campo">
+                <span>Apellidos</span>
+                <input value={f.apellidos} maxLength={160} readOnly={dniEstado === 'ok'} onChange={set('apellidos')} autoComplete="family-name" />
+              </label>
+            </div>
             <label className="check"><input type="checkbox" checked={f.acepta_terminos} onChange={set('acepta_terminos')} required />
               <span>Acepto los <a href="/info/terminos" target="_blank">términos y condiciones</a> y la <a href="/info/privacidad" target="_blank">política de privacidad</a>.</span></label>
             <label className="check"><input type="checkbox" checked={f.acepta_promociones} onChange={set('acepta_promociones')} />
